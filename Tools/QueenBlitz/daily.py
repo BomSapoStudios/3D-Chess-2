@@ -26,34 +26,41 @@ fails) and sized.py's difficulty weights, which come from players' solve times. 
   - never two moves (warm-ups only, Brandon Oct 26)
   - openers vary: never the same first move direction two days running, and no solution shape twice in a week
   - at most two days a week whose only trick is a 3D diagonal
-  - every week climbs: each day scores higher than the day before, Monday to Sunday
+  - every week climbs: each day is expected to take longer than the day before, Monday to Sunday,
+    inside its weekday's band of expected seconds (BANDS)
   - portals and ramps on Saturdays, each Saturday a different kind (portal, ramp, both, brake);
     --no-warp leaves them out
 """
 import argparse, datetime, glob, json, os, subprocess, sys, tempfile
-import packs, pipeline, sized, stats
+import packs, paid, pipeline, place, sized, stats
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 DAILY_DIR = os.path.join(ROOT, "server-cf", "public", "daily")
 EPOCH = datetime.date(2026, 11, 1)   # Daily #1 (QueenBlitz.DailyEpoch in the app must match)
-FREEZE_DAYS = 14
+FREEZE_DAYS = 9                      # phones hold six days ahead; three more for the deploy
 AHEAD_DAYS = 49                      # `next` tops the new-engine queue up to this many days ahead
-ENGINE = "sized-2026-10"             # written into each daily this script makes
+ENGINE = "time-2026-11"              # written into each daily this script makes (was sized-2026-10)
+
+# Difficulty is how long a day should take: paid.predicted_seconds, fitted to Brandon's own solve
+# times (par, placing the queen, ice and portals/ramps decide it; tricks hardly do). Brandon, Nov 7:
+# the first week's dailies (ranked by trick score) didn't get harder, so each weekday has a band of
+# expected seconds, about 1.4x the day before, and every day must take longer than the one before.
+BANDS = {0: (20, 40), 1: (35, 60), 2: (50, 85), 3: (70, 120), 4: (100, 170), 5: (140, 250), 6: (200, 600)}
 
 # Monday = 0. A day with several entries takes them in turn, week by week.
 # slot: (mech, sizes, pars, tricks (min, max), lured (min, max), pick)
 WEEK = {
-    0: [("classic", (5,), (3, 4), (1, 1), (0, 1), "easy")],
-    1: [("classic", (5,), (4,), (1, 1), (0, 2), "mid")],
-    2: [("classic", (6,), (4,), (1, 1), (0, 2), "mid"), ("ice", (5,), (3, 4), (0, 1), (0, 2), "easy")],
-    3: [("classic", (5, 6), (4, 5), (2, 2), (1, 3), "mid")],
-    4: [("ice", (6,), (4, 5), (1, 9), (1, 3), "easy"), ("classic", (6,), (5,), (2, 9), (2, 3), "easy")],
-    5: [("classic", (6,), (5, 6), (2, 9), (2, 3), "hard")],
-    6: [("classic", (6,), (5, 6), (2, 9), (3, 3), "hard"), ("ice", (6,), (5, 6), (1, 9), (3, 3), "hard")],
+    0: [("classic", (5,), (3, 4), (0, 1), (0, 1), "easy")],
+    1: [("classic", (5,), (4, 5), (1, 1), (0, 2), "easy")],
+    2: [("classic", (5, 6), (4, 5), (1, 2), (0, 2), "easy"), ("ice", (5,), (4, 5), (0, 2), (0, 2), "easy")],
+    3: [("classic", (5, 6), (5, 6), (1, 2), (0, 3), "easy")],
+    4: [("ice", (5, 6), (5, 6), (1, 9), (0, 3), "easy")],
+    5: [("classic", (6,), (5, 6, 7), (2, 9), (1, 3), "easy")],
+    6: [("any", (5, 6), (5, 6, 7), (1, 9), (0, 3), "hard")],
 }
-# Saturdays: portals and ramps (solve times put them above ice), a different kind each week
-WARP_SATURDAY = ("warp", (5, 6), (4, 5, 6), (0, 9), (1, 3), "easy")
+# Saturdays: portals and ramps, a different kind each week
+WARP_SATURDAY = ("warp", (5, 6), (5, 6), (0, 9), (0, 3), "easy")
 TIER = {0: "Easy", 1: "Easy", 2: "Medium", 3: "Medium", 4: "Hard", 5: "Hard", 6: "Devious"}
 
 
@@ -114,17 +121,26 @@ def generate(minutes, seed, work, warp):
             got = json.load(open(out))
             print(f"    {len(got)} candidates", flush=True)
             cands += got
-    return [sized.normalise(c) for c in cands]
+    # Place-the-queen versions: placing her yourself about doubles the time, which the later days need
+    from multiprocessing import Pool
+    with Pool(4) as workers:
+        placed = [e for e in workers.map(place.placed, cands, chunksize=1) if e]
+    print(f"    {len(placed)} place-the-queen versions", flush=True)
+    return [sized.normalise(c) for c in cands + placed]
 
 
-def fits(p, slot, relax):
+def fits(p, slot, relax, band=None):
     mech, sizes, pars, tricks, lured, pick = slot
-    # Sunday may fall back on any mechanic, as long as it's the hardest of the week
-    if (p["mech"] != mech and not (relax and pick == "hard")) or p["size"] not in sizes or p["par"] < 3:
+    if band:
+        lo_t, hi_t = band if relax < 2 else (band[0] * 0.8, band[1] * 1.25)
+        if not lo_t <= paid.predicted_seconds(p) <= hi_t:
+            return False
+    # Sunday takes any mechanic, as long as it's the hardest of the week
+    if (mech != "any" and p["mech"] != mech) or p["size"] not in sizes or p["par"] < 3:
         return False
     if p["has_decoys"] and slot[5] != "hard":
         return False  # decoy blocks only on the hardest days
-    lo, hi = (min(pars), max(pars)) if relax < 2 else (min(pars) - 1, max(pars) + 1)
+    lo, hi = (min(pars), max(pars)) if relax < 1 else (min(pars) - 1, max(pars) + 1)
     if not lo <= p["par"] <= hi:
         return False
     t = [x for x in p["tricks"] if x not in sized.MECHANICS]
@@ -153,13 +169,15 @@ def assign(days, pool, seen, before, warp):
         yesterday = recent[-1] if recent else None
         # 3D diagonals are in nearly every route, so at most two diagonal-only days a week
         flat = sum(q.get("tricks") == ["diagonal"] for q in last_week)
-        # Every week climbs: each day scores above the day before (Monday starts again)
-        floor = day_score(yesterday) if yesterday and day.weekday() else None
+        # Every week climbs: each day takes longer than the day before (Monday starts again)
+        floor = paid.predicted_seconds(yesterday) if yesterday and day.weekday() else None
+        band = BANDS[day.weekday()]
         for relax in range(5):
-            ok = [p for p in pool if id(p) not in used and pipeline.layout_key(p) not in seen and fits(p, slot, relax)
+            ok = [p for p in pool if id(p) not in used and pipeline.layout_key(p) not in seen
+                  and fits(p, slot, relax, band if relax < 4 else None)
                   and pipeline.shape(p) not in shapes and not (yesterday and opener(p) == opener(yesterday))
                   and not (relax < 3 and p["tricks"] == ["diagonal"] and flat >= 2)
-                  and not (floor is not None and relax < 4 and day_score(p) <= floor)]
+                  and not (floor is not None and relax < 4 and paid.predicted_seconds(p) <= floor * 1.1)]
             if ok:
                 break
         else:
@@ -168,14 +186,14 @@ def assign(days, pool, seen, before, warp):
         if relax:
             print(f"  {day} {day:%a}: relaxed {relax}", file=sys.stderr)
         sign = {"easy": 1, "mid": 0, "hard": -1}[slot[5]]
-        mid = sorted(sized.difficulty(p) for p in ok)[len(ok) // 2]
+        mid = sorted(paid.predicted_seconds(p) for p in ok)[len(ok) // 2]
         y_tricks = set(yesterday.get("tricks", [])) if yesterday else set()
         last_want = next((q.get("want") for q in reversed(recent) if q.get("want")), None)
         # Prefer tricks yesterday didn't have, a portal/ramp kind last Saturday didn't have, and a mix of
         # given and placed queens
         best = min(ok, key=lambda p: (len(set(p["tricks"]) & y_tricks) * 3 + (4 if last_want and p.get("want") == last_want else 0)
                                       + (2 if yesterday and bool(p.get("queen")) == bool(yesterday.get("queen")) else 0),
-                                      sign * sized.difficulty(p) if sign else abs(sized.difficulty(p) - mid)))
+                                      sign * paid.predicted_seconds(p) if sign else abs(paid.predicted_seconds(p) - mid)))
         used.add(id(best))
         seen.add(pipeline.layout_key(best))
         chosen[day] = best
@@ -282,8 +300,11 @@ def check(quiet=False):
         prev = dailies.get(d - datetime.timedelta(1))
         if prev and opener(prev) == opener(p):
             problems.append(f"{d}: opens the same way as the day before")
-        if prev and prev.get("engine") and d.weekday() and prev["score"] >= p["score"]:
-            problems.append(f"{d}: not harder than the day before ({p['score']} after {prev['score']})")
+        # The climb by expected time applies from this engine on (older ones climbed by score)
+        if prev and prev.get("engine") == ENGINE == p["engine"] and d.weekday() \
+                and paid.predicted_seconds(prev) >= paid.predicted_seconds(p):
+            problems.append(f"{d}: not harder than the day before (about {paid.predicted_seconds(p):.0f} s after "
+                            f"{paid.predicted_seconds(prev):.0f} s)")
         week = [dailies.get(d - datetime.timedelta(i)) for i in range(1, 7)]
         if any(q and pipeline.shape(q) == pipeline.shape(p) for q in week):
             problems.append(f"{d}: same solution shape as a day in the week before")
@@ -311,14 +332,15 @@ def status():
 
 def summary(window, chosen, path):
     """A Markdown table of the batch for the pull request and Brandon"""
-    rows = ["| Date | Day | # | Tier | Board | Par | Queen | Tricks | Score |", "|---|---|---|---|---|---|---|---|---|"]
+    rows = ["| Date | Day | # | Tier | Board | Par | Queen | Tricks | Score | Expected |", "|---|---|---|---|---|---|---|---|---|---|"]
     for day in window:
         if day not in chosen:
             rows.append(f"| {day} | {day:%a} | | kept old daily | | | | | |")
             continue
         e = json.load(open(path_for(day), encoding="utf-8"))
         rows.append(f"| {day} | {day:%a} | {e['number']} | {e['tier']} | {e['size']}³{' ice' if e['ice'] else ''} | {e['par']} "
-                    f"| {'given' if e['queen'] else 'place'} | {', '.join(e['tricks']) or '-'} | {e['score']} |")
+                    f"| {'given' if e['queen'] else 'place'} | {', '.join(e['tricks']) or '-'} | {e['score']} "
+                    f"| {paid.predicted_seconds(e):.0f} s |")
     with open(path, "w", encoding="utf-8") as f:
         f.write("\n".join(rows) + "\n")
     print("\n".join(rows))
