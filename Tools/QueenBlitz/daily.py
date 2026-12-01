@@ -159,8 +159,22 @@ def tip(p):
 
 def assign(days, pool, seen, before, warp):
     """Pick a candidate for each day, in date order. before: the dailies just ahead of the window
-    (for the openers and shapes rule). Returns {day: candidate} and the days left unfilled."""
-    chosen, missing, used = {}, [], set()
+    (for the openers and shapes rule). Returns {day: candidate} and the days left unfilled.
+    When a day can only be filled by giving up the climb, the day before is re-picked below the time
+    it had (and so on back through the week), since a choice that is too hard early on starves later days."""
+    caps = {}
+    for _ in range(60):
+        chosen, missing, stuck = assign_once(days, pool, set(seen), before, warp, caps)
+        prev = stuck and stuck - datetime.timedelta(1)
+        if not stuck or stuck.weekday() == 0 or prev not in chosen:
+            break
+        caps[prev] = paid.predicted_seconds(chosen[prev])
+    seen |= {pipeline.layout_key(p) for p in chosen.values()}
+    return chosen, missing
+
+
+def assign_once(days, pool, seen, before, warp, caps):
+    chosen, missing, used, stuck = {}, [], set(), None
     recent = list(before)
     for day in days:
         slot = slot_for(day, warp)
@@ -172,17 +186,22 @@ def assign(days, pool, seen, before, warp):
         # Every week climbs: each day takes longer than the day before (Monday starts again)
         floor = paid.predicted_seconds(yesterday) if yesterday and day.weekday() else None
         band = BANDS[day.weekday()]
-        for relax in range(5):
+        # relax 4 drops the weekday band but still climbs; only relax 5 gives up the climb
+        cap = caps.get(day)
+        for relax in range(6):
             ok = [p for p in pool if id(p) not in used and pipeline.layout_key(p) not in seen
+                  and not (cap is not None and relax < 5 and paid.predicted_seconds(p) >= cap)
                   and fits(p, slot, relax, band if relax < 4 else None)
                   and pipeline.shape(p) not in shapes and not (yesterday and opener(p) == opener(yesterday))
                   and not (relax < 3 and p["tricks"] == ["diagonal"] and flat >= 2)
-                  and not (floor is not None and relax < 4 and paid.predicted_seconds(p) <= floor * 1.1)]
+                  and not (floor is not None and relax < 5 and paid.predicted_seconds(p) <= floor * (1.1 if relax < 4 else 1))]
             if ok:
                 break
         else:
             missing.append(day)
             continue
+        if relax == 5 and stuck is None:
+            stuck = day
         if relax:
             print(f"  {day} {day:%a}: relaxed {relax}", file=sys.stderr)
         sign = {"easy": 1, "mid": 0, "hard": -1}[slot[5]]
@@ -198,7 +217,7 @@ def assign(days, pool, seen, before, warp):
         seen.add(pipeline.layout_key(best))
         chosen[day] = best
         recent.append(best)
-    return chosen, missing
+    return chosen, missing, stuck
 
 
 def day_score(q):
