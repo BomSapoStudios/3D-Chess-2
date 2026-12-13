@@ -19,7 +19,8 @@ public partial class NeonMenu : MonoBehaviour
     private GameObject setupScreen;
     private TextMeshProUGUI toastText;
     private Image toastPanel;
-    private Rect lastSafeArea;
+    private Vector4 lastScreen;   // window and safe-area size the layout was last fitted to
+    private CanvasScaler scaler;
 
     // Setup state
     private int playerCount = 2;
@@ -222,7 +223,7 @@ public partial class NeonMenu : MonoBehaviour
 
     private void Update()
     {
-        if (Screen.safeArea != lastSafeArea) ApplySafeArea();
+        if (ScreenFit.Signature != lastScreen) ApplySafeArea(); // rotation, or the window resized (iPad)
         PollFriendsIfNeeded();
         UpdateLobbyCountdown();
         OpenTappedNotification();
@@ -237,12 +238,11 @@ public partial class NeonMenu : MonoBehaviour
         Canvas canvas = gameObject.AddComponent<Canvas>();
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
         canvas.sortingOrder = 100;
-        CanvasScaler scaler = gameObject.AddComponent<CanvasScaler>();
-        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        scaler.referenceResolution = new Vector2(844, 390) / AccessibilityPrefs.TextScale; // Larger Text zooms the whole menu
-        // Expand keeps the whole 844x390 layout on screen: iPhones fill it, and squarer screens (iPad,
-        // a folding phone opened up) get the same layout with extra room above and below
-        scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
+        scaler = gameObject.AddComponent<CanvasScaler>();
+        // Sized by ScreenFit: phones fit the whole 844x390 layout (Larger Text zooms it); on iPad the
+        // controls are sized in points like a native app, and windows of any shape still fit it all
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize;
+        scaler.scaleFactor = ScreenFit.MenuScale(Screen.width, Screen.height, AccessibilityPrefs.TextScale);
         gameObject.AddComponent<GraphicRaycaster>();
         gameObject.AddComponent<ContrastPlates>(); // High Contrast: plates behind small text
 
@@ -257,10 +257,14 @@ public partial class NeonMenu : MonoBehaviour
 
     private void ApplySafeArea()
     {
-        lastSafeArea = Screen.safeArea;
+        lastScreen = ScreenFit.Signature;
         if (Screen.width <= 0 || Screen.height <= 0) return;
-        safeRoot.anchorMin = new Vector2(lastSafeArea.xMin / Screen.width, lastSafeArea.yMin / Screen.height);
-        safeRoot.anchorMax = new Vector2(lastSafeArea.xMax / Screen.width, lastSafeArea.yMax / Screen.height);
+        float scale = ScreenFit.MenuScale(Screen.width, Screen.height, AccessibilityPrefs.TextScale);
+        if (scaler != null) scaler.scaleFactor = scale;
+        // On a big screen the screens use a centred area, not the whole safe area, so their parts stay together
+        Rect area = ScreenFit.MenuArea(Screen.safeArea, scale, AccessibilityPrefs.TextScale);
+        safeRoot.anchorMin = new Vector2(area.xMin / Screen.width, area.yMin / Screen.height);
+        safeRoot.anchorMax = new Vector2(area.xMax / Screen.width, area.yMax / Screen.height);
         safeRoot.offsetMin = Vector2.zero;
         safeRoot.offsetMax = Vector2.zero;
     }

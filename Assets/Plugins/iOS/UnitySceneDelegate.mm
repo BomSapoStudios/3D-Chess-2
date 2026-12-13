@@ -26,7 +26,34 @@ static UnityAppController* AppController()
     if (unityWindow.windowScene != scene)
         unityWindow.windowScene = scene;
     self.window = unityWindow;
+    [self fitWindowTo: scene];
     [unityWindow makeKeyAndVisible];
+}
+
+// On iPad the scene can be any size (Stage Manager, Split View, and from iPadOS 26 any
+// resizable window; iOS 27 resizes even apps that ask for full screen). Unity's window was
+// made the size of the whole screen, so keep it the size of the scene; Unity then renders at
+// the new size and the game's layouts (ScreenFit.cs) follow.
+- (void)fitWindowTo:(UIWindowScene*)scene
+{
+    if (self.window == nil)
+        return;
+    CGRect bounds = scene.coordinateSpace.bounds;
+    if (!CGRectEqualToRect(self.window.frame, bounds))
+        self.window.frame = bounds;
+}
+
+// iOS 13-25 (still called on 26+ where the newer callback below isn't implemented by the SDK)
+- (void)windowScene:(UIWindowScene*)windowScene didUpdateCoordinateSpace:(id<UICoordinateSpace>)previousCoordinateSpace
+    interfaceOrientation:(UIInterfaceOrientation)previousInterfaceOrientation traitCollection:(UITraitCollection*)previousTraitCollection
+{
+    [self fitWindowTo: windowScene];
+}
+
+// iOS 26+
+- (void)windowScene:(UIWindowScene*)windowScene didUpdateEffectiveGeometry:(UIWindowSceneGeometry*)previousEffectiveGeometry API_AVAILABLE(ios(26.0))
+{
+    [self fitWindowTo: windowScene];
 }
 
 - (void)scene:(UIScene*)scene willConnectToSession:(UISceneSession*)session options:(UISceneConnectionOptions*)connectionOptions

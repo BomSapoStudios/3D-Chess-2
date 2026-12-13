@@ -181,6 +181,7 @@ public class CameraController : MonoBehaviour
         }
         distance = far;
         maxDistance = Mathf.Max(35f, distance * 1.6f); // let players zoom out past the fitted view
+        lastFitDistance = far;
         targetPosition = savedTarget;
         UpdateCameraPosition();
         string widest = ""; float widestExtent = 0f;
@@ -196,9 +197,31 @@ public class CameraController : MonoBehaviour
     
     private void Update()
     {
+        RefitIfScreenChanged();
         HandleInput();
         UpdateCameraPosition();
     }
+
+    private Vector2Int fittedScreen;
+
+    /// <summary>
+    /// The window changed shape (an iPad window resized in Stage Manager or Split View, a phone
+    /// rotated): fit the board to the new shape, keeping however far the player had zoomed in or out.
+    /// </summary>
+    private void RefitIfScreenChanged()
+    {
+        var size = new Vector2Int(Screen.width, Screen.height);
+        if (size == fittedScreen) return;
+        bool first = fittedScreen == Vector2Int.zero;
+        fittedScreen = size;
+        if (first || Time.timeSinceLevelLoad < 1f) return; // the first fit runs after setup (FitToBoardAfterSetup)
+        float before = distance;
+        float fitBefore = lastFitDistance;
+        FitDistanceToBoard();
+        if (fitBefore > 0f) distance = Mathf.Clamp(distance * before / fitBefore, minDistance, maxDistance);
+    }
+
+    private float lastFitDistance;
     
     private void HandleInput()
     {

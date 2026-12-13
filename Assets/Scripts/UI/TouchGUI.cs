@@ -28,9 +28,13 @@ public static class TouchGUI
     {
         get
         {
+            // iPad: sized in points like a native app, shrinking only to fit a small window (ScreenFit)
+            float pad = ScreenFit.GameScale(Screen.safeArea);
+            if (pad > 0f) return pad;
+
             float dpi = Screen.dpi > 0f ? Screen.dpi : 160f;
             float byDpi = Mathf.Clamp(dpi / 160f, 1f, 3f);
-            // Bigger screens (iPad, a folding phone opened up) would otherwise show phone-sized
+            // Bigger screens (a folding phone opened up) would otherwise show phone-sized
             // controls in a sea of space: grow until the layout is about an iPhone's width
             Rect safe = Screen.safeArea;
             float bySize = Mathf.Min(safe.width / PhoneWidth, safe.height / PhoneHeight);

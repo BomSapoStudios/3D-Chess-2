@@ -13,21 +13,21 @@ using UnityEngine;
 /// Tools > Layout Shots > Run, or with the editor closed:
 ///   LAYOUT_TAG=after_ Unity -projectPath . -executeMethod LayoutShots.RunFromCommandLine
 /// LAYOUT_SIZES=iphone,ipad13 limits the sizes (names below). Writes JPGs to ~/Desktop/layout-shots,
-/// named {tag}{screen}_{size}.jpg. Each size also tells ScreenFit the device's pixel density, since
-/// the Game view's own dpi is the Mac's.
+/// named {tag}{screen}_{size}.jpg. Each size also tells ScreenFit which device it stands for (pixels
+/// per point, iPad or not), since the Game view itself is just a Mac window.
 /// </summary>
 public static class LayoutShots
 {
-    private struct Size { public string name; public int w, h; public float dpi; }
+    private struct Size { public string name; public int w, h; public float ppp; public bool pad; }
 
     private static readonly Size[] Sizes =
     {
-        new Size { name = "iphone",  w = 2532, h = 1170, dpi = 460 },  // iPhone 13 Pro, landscape (the design size)
-        new Size { name = "ipad13",  w = 2752, h = 2064, dpi = 264 },  // iPad Pro 13", 4:3
-        new Size { name = "ipad11",  w = 2420, h = 1668, dpi = 264 },  // iPad Pro 11" / iPad Air
-        new Size { name = "ipadmini",w = 2266, h = 1488, dpi = 326 },  // iPad mini
-        new Size { name = "window",  w = 1640, h = 1400, dpi = 264 },  // a Stage Manager / windowed-app window
-        new Size { name = "tall",    w = 1100, h = 1640, dpi = 264 },  // a narrow window (Split View, small window)
+        new Size { name = "iphone",  w = 2532, h = 1170, ppp = 3 },  // iPhone 13 Pro, landscape (the design size)
+        new Size { name = "ipad13",  w = 2752, h = 2064, ppp = 2, pad = true },  // iPad Pro 13", 4:3
+        new Size { name = "ipad11",  w = 2420, h = 1668, ppp = 2, pad = true },  // iPad Pro 11" / iPad Air
+        new Size { name = "ipadmini",w = 2266, h = 1488, ppp = 2, pad = true },  // iPad mini
+        new Size { name = "window",  w = 1640, h = 1400, ppp = 2, pad = true },  // a Stage Manager / windowed-app window
+        new Size { name = "tall",    w = 1100, h = 1640, ppp = 2, pad = true },  // a narrow window (Split View, small window)
     };
 
     private const string RunningKey = "LayoutShots.Running";
@@ -75,7 +75,7 @@ public static class LayoutShots
         else if (change == PlayModeStateChange.EnteredEditMode)
         {
             SessionState.EraseBool(RunningKey);
-            SetDpi(0f);
+            Simulate(0f, false);
             if (SessionState.GetBool(QuitKey, false)) { SessionState.EraseBool(QuitKey); EditorApplication.Exit(0); }
         }
     }
@@ -247,7 +247,7 @@ public static class LayoutShots
     {
         foreach (Size s in sizes)
         {
-            SetDpi(s.dpi);
+            Simulate(s.ppp, s.pad);
             StoreImageRenderer.SetGameViewSize(s.w, s.h);
             // Let the canvases, the camera fit and the OnGUI layouts catch up with the new size
             for (int i = 0; i < 4; i++) yield return null;
@@ -262,12 +262,12 @@ public static class LayoutShots
         Debug.Log("LAYOUT SHOTS: " + screen);
     }
 
-    /// <summary>Tells ScreenFit (if this build has it) the simulated device's pixel density</summary>
-    private static void SetDpi(float dpi)
+    /// <summary>Tells ScreenFit (if this build has it) which device the Game view stands for</summary>
+    private static void Simulate(float pixelsPerPoint, bool pad)
     {
         Type fit = Type.GetType("ScreenFit, Assembly-CSharp");
-        PropertyInfo p = fit?.GetProperty("SimulatedDpi", BindingFlags.Static | BindingFlags.Public);
-        p?.SetValue(null, dpi);
+        fit?.GetProperty("SimulatedPixelsPerPoint", BindingFlags.Static | BindingFlags.Public)?.SetValue(null, pixelsPerPoint);
+        fit?.GetProperty("SimulatedPad", BindingFlags.Static | BindingFlags.Public)?.SetValue(null, pad);
     }
 
     private static void SelectTab(NeonMenu menu, string tab)
