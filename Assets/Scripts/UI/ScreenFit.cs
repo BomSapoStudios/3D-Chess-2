@@ -29,6 +29,9 @@ public static class ScreenFit
     /// <summary>How far the home screen may be scaled up on iPad to fill the space</summary>
     public const float MaxHomeZoom = 1.3f;
 
+    /// <summary>The home screen's size on an upright iPad: the cube above the title and buttons</summary>
+    public const float HomeUprightWidth = 480f, HomeUprightHeight = 700f;
+
     /// <summary>Smallest in-game (OnGUI) layout, in its units: about a landscape iPhone's safe area</summary>
     public const float MinGameWidth = 780f, MinGameHeight = 380f;
 

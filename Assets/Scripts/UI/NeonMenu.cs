@@ -267,7 +267,8 @@ public partial class NeonMenu : MonoBehaviour
         safeRoot.anchorMax = new Vector2(area.xMax / Screen.width, area.yMax / Screen.height);
         safeRoot.offsetMin = Vector2.zero;
         safeRoot.offsetMax = Vector2.zero;
-        FitHome(area.width / scale, area.height / scale);
+        // The home screen is one picture centred in the safe area; it may use more height than the other screens
+        FitHome(Screen.safeArea.width / scale, Screen.safeArea.height / scale);
     }
 
     /// <summary>
@@ -279,17 +280,54 @@ public partial class NeonMenu : MonoBehaviour
     {
         if (menuScreen == null) return;
         var rt = (RectTransform)menuScreen.transform;
+        bool upright = ScreenFit.IsPad && height > width;
+        ArrangeHome(upright);
         if (!ScreenFit.IsPad)
         {
             Stretch(rt);
             rt.localScale = Vector3.one;
             return;
         }
+        // Landscape: the cube beside the title and buttons. Upright: the cube above them.
+        Vector2 size = upright ? new Vector2(ScreenFit.HomeUprightWidth, ScreenFit.HomeUprightHeight)
+                               : new Vector2(ScreenFit.MenuWidth, ScreenFit.MenuHeight);
         rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
-        rt.sizeDelta = new Vector2(ScreenFit.MenuWidth, ScreenFit.MenuHeight);
+        rt.sizeDelta = size;
         rt.anchoredPosition = Vector2.zero;
-        float zoom = Mathf.Min(width / ScreenFit.MenuWidth, height / ScreenFit.MenuHeight, ScreenFit.MaxHomeZoom);
+        float zoom = Mathf.Min(width / size.x, height / size.y, ScreenFit.MaxHomeZoom);
         rt.localScale = new Vector3(zoom, zoom, 1f);
+    }
+
+    /// <summary>Puts the home screen's cube beside (landscape) or above (upright iPad) the title and buttons</summary>
+    private void ArrangeHome(bool upright)
+    {
+        var cube = menuScreen.transform.Find("Cube") as RectTransform;
+        var column = menuScreen.transform.Find("Column") as RectTransform;
+        if (cube == null || column == null) return;
+        var layout = column.GetComponent<VerticalLayoutGroup>();
+        if (upright)
+        {
+            cube.anchorMin = cube.anchorMax = new Vector2(0.5f, 1f);
+            cube.anchoredPosition = new Vector2(0, -175);
+            column.anchorMin = new Vector2(0.5f, 0f);
+            column.anchorMax = new Vector2(0.5f, 0f);
+            column.pivot = new Vector2(0.5f, 0f);
+            column.sizeDelta = new Vector2(440, 300);
+            column.anchoredPosition = new Vector2(0, 20);
+            if (layout != null) layout.childAlignment = TextAnchor.MiddleCenter;
+        }
+        else
+        {
+            // As built in BuildMenuScreen
+            cube.anchorMin = cube.anchorMax = new Vector2(0f, 0.5f);
+            cube.anchoredPosition = new Vector2(150, 0);
+            column.anchorMin = Vector2.zero;
+            column.anchorMax = Vector2.one;
+            column.pivot = new Vector2(0.5f, 0.5f);
+            column.offsetMin = new Vector2(300, 20);
+            column.offsetMax = new Vector2(-30, -20);
+            if (layout != null) layout.childAlignment = TextAnchor.MiddleLeft;
+        }
     }
 
     private void Decoration(Transform parent)

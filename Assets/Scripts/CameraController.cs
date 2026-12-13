@@ -159,7 +159,9 @@ public class CameraController : MonoBehaviour
         // inside the margins below (binary search on distance)
         // Viewport half-size is 0.5. Leave more room top and bottom for the
         // on-screen buttons and status text.
-        const float targetExtentX = 0.46f;
+        // An upright window (iPad held upright, a narrow iPad window) has the board fill its width, so
+        // leave room beside it for the Floors column and the other side buttons
+        float targetExtentX = cam.aspect < 1f ? 0.40f : 0.46f;
         const float targetExtentY = 0.34f; // a clear border above and below the board
         // Bigger boards (6x6x6, 8x8x8) need to sit further back than the default zoom limit
         float near = minDistance, far = 150f;
@@ -182,6 +184,7 @@ public class CameraController : MonoBehaviour
         distance = far;
         maxDistance = Mathf.Max(35f, distance * 1.6f); // let players zoom out past the fitted view
         lastFitDistance = far;
+        fittedScreen = new Vector2Int(Screen.width, Screen.height);
         targetPosition = savedTarget;
         UpdateCameraPosition();
         string widest = ""; float widestExtent = 0f;
@@ -202,23 +205,21 @@ public class CameraController : MonoBehaviour
         UpdateCameraPosition();
     }
 
-    private Vector2Int fittedScreen;
+    private Vector2Int fittedScreen;   // window size of the last fit
 
     /// <summary>
-    /// The window changed shape (an iPad window resized in Stage Manager or Split View, a phone
-    /// rotated): fit the board to the new shape, keeping however far the player had zoomed in or out.
+    /// The window changed shape (an iPad window resized in Stage Manager or Split View, an iPad
+    /// turned upright, a phone rotated): fit the board to the new shape, keeping however far the
+    /// player had zoomed in or out. Waits for the first fit (FitToBoardAfterSetup).
     /// </summary>
     private void RefitIfScreenChanged()
     {
-        var size = new Vector2Int(Screen.width, Screen.height);
-        if (size == fittedScreen) return;
-        bool first = fittedScreen == Vector2Int.zero;
-        fittedScreen = size;
-        if (first || Time.timeSinceLevelLoad < 1f) return; // the first fit runs after setup (FitToBoardAfterSetup)
+        if (lastFitDistance <= 0f) return;
+        if (Screen.width == fittedScreen.x && Screen.height == fittedScreen.y) return;
         float before = distance;
         float fitBefore = lastFitDistance;
         FitDistanceToBoard();
-        if (fitBefore > 0f) distance = Mathf.Clamp(distance * before / fitBefore, minDistance, maxDistance);
+        distance = Mathf.Clamp(distance * before / fitBefore, minDistance, maxDistance);
     }
 
     private float lastFitDistance;
