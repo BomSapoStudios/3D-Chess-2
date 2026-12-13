@@ -38,6 +38,9 @@ static UnityAppController* AppController()
 {
     if (self.window == nil)
         return;
+    // Below this the menus and the board get too small to use (the layouts shrink to fit any window)
+    if (@available(iOS 13.0, *))
+        scene.sizeRestrictions.minimumSize = CGSizeMake(560, 480);
     CGRect bounds = scene.coordinateSpace.bounds;
     if (!CGRectEqualToRect(self.window.frame, bounds))
         self.window.frame = bounds;

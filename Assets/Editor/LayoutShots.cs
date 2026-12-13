@@ -26,6 +26,7 @@ public static class LayoutShots
         new Size { name = "ipad13",  w = 2752, h = 2064, ppp = 2, pad = true },  // iPad Pro 13", 4:3
         new Size { name = "ipad11",  w = 2420, h = 1668, ppp = 2, pad = true },  // iPad Pro 11" / iPad Air
         new Size { name = "ipadmini",w = 2266, h = 1488, ppp = 2, pad = true },  // iPad mini
+        new Size { name = "portrait",w = 2064, h = 2752, ppp = 2, pad = true },  // iPad Pro 13" held upright
         new Size { name = "window",  w = 1640, h = 1400, ppp = 2, pad = true },  // a Stage Manager / windowed-app window
         new Size { name = "tall",    w = 1100, h = 1640, ppp = 2, pad = true },  // a narrow window (Split View, small window)
     };

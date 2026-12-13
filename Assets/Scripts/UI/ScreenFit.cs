@@ -45,6 +45,23 @@ public static class ScreenFit
     private static int pad = -1;
 #endif
 
+    /// <summary>
+    /// iPad: upright too (the app is landscape on iPhone). Without it iPadOS 26+ shows the landscape
+    /// app letterboxed with black bars when the iPad is held upright.
+    /// </summary>
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    private static void AllowPortraitOnPad()
+    {
+#if UNITY_IOS && !UNITY_EDITOR
+        if (!IsPad) return;
+        Screen.autorotateToPortrait = true;
+        Screen.autorotateToPortraitUpsideDown = true;
+        Screen.autorotateToLandscapeLeft = true;
+        Screen.autorotateToLandscapeRight = true;
+        Screen.orientation = ScreenOrientation.AutoRotation;
+#endif
+    }
+
     /// <summary>True on an iPad (or when the editor is pretending to be one)</summary>
     public static bool IsPad
     {
