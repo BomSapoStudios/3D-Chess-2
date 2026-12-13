@@ -176,7 +176,7 @@ public class CameraController : MonoBehaviour
         // on-screen buttons and status text.
         // An upright window (iPad held upright, a narrow iPad window) has the board fill its width, so
         // leave room beside it for the Floors column and the other side buttons
-        float targetExtentX = cam.aspect < 1f ? 0.40f : 0.46f;
+        float targetExtentX = cam.aspect < 1f ? 0.37f : 0.46f;
         const float targetExtentY = 0.34f; // a clear border above and below the board
         // Bigger boards (6x6x6, 8x8x8) need to sit further back than the default zoom limit
         float near = minDistance, far = 150f;
@@ -225,8 +225,8 @@ public class CameraController : MonoBehaviour
 
     /// <summary>
     /// The window changed shape (an iPad window resized in Stage Manager or Split View, an iPad
-    /// turned upright, a phone rotated): fit the board to the new shape, keeping however far the
-    /// player had zoomed in or out. Waits for the first fit (FitToBoardAfterSetup).
+    /// turned upright, a phone rotated): fit the board to the new shape. Waits for the first fit
+    /// (FitToBoardAfterSetup).
     /// </summary>
     private void RefitIfScreenChanged()
     {
@@ -234,10 +234,9 @@ public class CameraController : MonoBehaviour
         if (Screen.width == fittedScreen.x && Screen.height == fittedScreen.y) { screenChangedFrames = 0; return; }
         if (++screenChangedFrames < 3) return; // let the camera and the window settle on the new size first
         screenChangedFrames = 0;
-        float before = distance;
-        float fitBefore = lastFitDistance;
+        // A fresh fit for the new shape (the player's own zoom isn't kept: other code also moves the
+        // camera between fits, so scaling the old zoom could land right inside the board)
         FitDistanceToBoard(true);
-        distance = Mathf.Clamp(distance * before / fitBefore, minDistance, maxDistance);
     }
 
     private float lastFitDistance;
