@@ -116,14 +116,15 @@ public static class LayoutShots
             ("blitz-daily", () => Call(menu, "ShowBlitzDaily", 0)),
             ("zombies",     () => Call(menu, "ShowZombiePicker")),
         };
+        yield return new WaitForSecondsRealtime(4f);   // the studio splash fades out first
         foreach (var screen in screens)
         {
-            try { screen.show(); }
+            try { Reset(menu); screen.show(); }
             catch (Exception e) { Debug.LogWarning("LAYOUT SHOTS: couldn't open " + screen.name + ": " + (e.InnerException?.Message ?? e.Message)); continue; }
-            yield return new WaitForSecondsRealtime(0.8f);
+            yield return new WaitForSecondsRealtime(1f);
             yield return CaptureAllSizes(screen.name);
         }
-        Call(menu, "ShowMenu");
+        Reset(menu);
 
         // A Quick Play game: setup, a piece picked up, playing, the in-game menu
         yield return Guard(QuickPlay());
@@ -272,6 +273,17 @@ public static class LayoutShots
         Type fit = Type.GetType("ScreenFit, Assembly-CSharp");
         fit?.GetProperty("SimulatedPixelsPerPoint", BindingFlags.Static | BindingFlags.Public)?.SetValue(null, pixelsPerPoint);
         fit?.GetProperty("SimulatedPad", BindingFlags.Static | BindingFlags.Public)?.SetValue(null, pad);
+    }
+
+    /// <summary>Back to the home screen with every pop-up closed, so each shot shows one screen</summary>
+    private static void Reset(NeonMenu menu)
+    {
+        Call(menu, "ShowMenu");
+        foreach (string popup in new[] { "sidePicker", "blitzPicker", "zombiePicker", "resumePicker", "deletePicker", "updatePicker" })
+        {
+            FieldInfo f = typeof(NeonMenu).GetField(popup, BindingFlags.Instance | BindingFlags.NonPublic);
+            (f?.GetValue(menu) as GameObject)?.SetActive(false);
+        }
     }
 
     private static void SelectTab(NeonMenu menu, string tab)

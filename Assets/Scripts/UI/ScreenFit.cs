@@ -24,7 +24,7 @@ public static class ScreenFit
     public const float MenuWidth = 844f, MenuHeight = 390f;
 
     /// <summary>Most room a menu screen gets on a big screen; the rest is background</summary>
-    public const float MaxMenuWidth = 1040f, MaxMenuHeight = 720f;
+    public const float MaxMenuWidth = 1040f, MaxMenuHeight = 580f;
 
     /// <summary>Smallest in-game (OnGUI) layout, in its units: about a landscape iPhone's safe area</summary>
     public const float MinGameWidth = 780f, MinGameHeight = 380f;
