@@ -172,6 +172,8 @@ public static class LayoutShots
     {
         NeonMenu menu = null;
         yield return WaitForMenu(m => menu = m);
+        Call(menu, "ShowBlitzPicker");   // built the first time it opens
+        yield return null;
         QueenBlitz.PackId = "starter";
         menu.DebugStartBlitz(5);   // puzzle 6: you place the queen yourself
         yield return WaitForPieces();
@@ -187,6 +189,8 @@ public static class LayoutShots
     {
         NeonMenu menu = null;
         yield return WaitForMenu(m => menu = m);
+        Call(menu, "ShowZombiePicker");  // built the first time it opens
+        yield return null;
         Call(menu, "StartZombieRun", AIDifficulty.Easy);
         yield return WaitForPieces();
         yield return new WaitForSecondsRealtime(1.5f);
