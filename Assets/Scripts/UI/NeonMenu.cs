@@ -267,6 +267,29 @@ public partial class NeonMenu : MonoBehaviour
         safeRoot.anchorMax = new Vector2(area.xMax / Screen.width, area.yMax / Screen.height);
         safeRoot.offsetMin = Vector2.zero;
         safeRoot.offsetMax = Vector2.zero;
+        FitHome(area.width / scale, area.height / scale);
+    }
+
+    /// <summary>
+    /// iPad: the home screen is a fixed 844x390 picture (the cube beside the title and buttons) scaled
+    /// up to fill the space, centred, instead of a phone-sized group in one corner of a big screen.
+    /// Phones keep it stretched across the safe area.
+    /// </summary>
+    private void FitHome(float width, float height)
+    {
+        if (menuScreen == null) return;
+        var rt = (RectTransform)menuScreen.transform;
+        if (!ScreenFit.IsPad)
+        {
+            Stretch(rt);
+            rt.localScale = Vector3.one;
+            return;
+        }
+        rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.sizeDelta = new Vector2(ScreenFit.MenuWidth, ScreenFit.MenuHeight);
+        rt.anchoredPosition = Vector2.zero;
+        float zoom = Mathf.Min(width / ScreenFit.MenuWidth, height / ScreenFit.MenuHeight, ScreenFit.MaxHomeZoom);
+        rt.localScale = new Vector3(zoom, zoom, 1f);
     }
 
     private void Decoration(Transform parent)
@@ -367,6 +390,8 @@ public partial class NeonMenu : MonoBehaviour
         lowerLayout.childForceExpandWidth = false;
         NeonButton(lower, "Customize", new Vector2(178, 44), NeonTheme.Cyan, NeonTheme.Pink, 0.5f, 16, ShowCustomize);
         NeonButton(lower, "Settings", new Vector2(178, 44), NeonTheme.Lavender, NeonTheme.Pink, -0.5f, 16, ShowSettings);
+
+        ApplySafeArea(); // sizes the home screen too (iPad: one centred picture, scaled to fit)
 
         // Every home screen button rocks gently, each on its own beat
         var swivels = new List<Button>(menuScreen.GetComponentsInChildren<Button>(true));

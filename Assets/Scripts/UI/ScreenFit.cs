@@ -26,6 +26,9 @@ public static class ScreenFit
     /// <summary>Most room a menu screen gets on a big screen; the rest is background</summary>
     public const float MaxMenuWidth = 1100f, MaxMenuHeight = 640f;
 
+    /// <summary>How far the home screen may be scaled up on iPad to fill the space</summary>
+    public const float MaxHomeZoom = 1.3f;
+
     /// <summary>Smallest in-game (OnGUI) layout, in its units: about a landscape iPhone's safe area</summary>
     public const float MinGameWidth = 780f, MinGameHeight = 380f;
 
