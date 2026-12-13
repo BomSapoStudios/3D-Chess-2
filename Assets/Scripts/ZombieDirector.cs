@@ -70,6 +70,7 @@ public class ZombieDirector : MonoBehaviour
     private const float StepDelay = 0.08f; // between zombie moves, so the horde moves as a wave
 
     private bool started, busy, ended;
+    private bool setUp; // this game's piece placement has begun (a game left mid-play still reads Playing for a few frames)
     private int bankedKills;   // most kills this run so far (Undo can't earn them twice)
     private int creditedPawns; // pawns this run's kills are worth so far, before today's cap
     private int pawnsThisRun;  // pawns paid this run (today's cap may stop it short of the kills)
@@ -107,11 +108,13 @@ public class ZombieDirector : MonoBehaviour
     private void Update()
     {
         var state = GameStateManager.Instance != null ? GameStateManager.Instance.currentState : GameState.WaitingForConfiguration;
+        if (state == GameState.PiecePlacement) setUp = true;
         // The zombies have nothing to place: they're ready straight away
         if (state == GameState.PiecePlacement && PlacementManager.Instance != null && !PlacementManager.Instance.IsPlayerReady(ZombieMode.ZombieColor))
             PlacementManager.Instance.SetPlayerReady(ZombieMode.ZombieColor, true);
 
-        if (state == GameState.Playing && !started)
+        // Play starts once this game's setup is done; a Playing left over from the last game isn't it
+        if (state == GameState.Playing && setUp && !started)
         {
             started = true;
             for (int i = 0; i < StartingZombies; i++) SpawnZombie();
