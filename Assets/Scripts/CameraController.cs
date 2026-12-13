@@ -93,10 +93,18 @@ public class CameraController : MonoBehaviour
     /// Set the zoom so the board and the piece trays fill the screen for the current
     /// screen shape, instead of a fixed distance that leaves a phone screen mostly empty.
     /// </summary>
-    public void FitDistanceToBoard()
+    public void FitDistanceToBoard() => FitDistanceToBoard(false);
+
+    // What the first fit framed (board, trays, pieces), reused when only the window changes shape:
+    // the trays are hidden once the game starts, and framing the bare cube zooms right in
+    private System.Collections.Generic.List<Vector3> fittedCorners;
+    private System.Collections.Generic.List<string> fittedOwners;
+
+    private void FitDistanceToBoard(bool sameContent)
     {
         Camera cam = GetComponent<Camera>();
         if (cam == null) return;
+        cam.ResetAspect(); // the window may have just changed shape
 
         Vector3 center = target != null ? target.position : Vector3.zero;
 
@@ -150,7 +158,14 @@ public class CameraController : MonoBehaviour
                 cornerOwners.Add("Board cube");
             }
         }
+        if (sameContent && fittedCorners != null && fittedCorners.Count > 0)
+        {
+            corners = new System.Collections.Generic.List<Vector3>(fittedCorners);
+            cornerOwners = new System.Collections.Generic.List<string>(fittedOwners);
+        }
         if (corners.Count == 0) return;
+        fittedCorners = new System.Collections.Generic.List<Vector3>(corners);
+        fittedOwners = new System.Collections.Generic.List<string>(cornerOwners);
         // Measure around where the camera is heading, without nudging its smoothing along
         Vector3 savedTarget = targetPosition;
         if (target != null) targetPosition = target.position;
@@ -206,6 +221,7 @@ public class CameraController : MonoBehaviour
     }
 
     private Vector2Int fittedScreen;   // window size of the last fit
+    private int screenChangedFrames;
 
     /// <summary>
     /// The window changed shape (an iPad window resized in Stage Manager or Split View, an iPad
@@ -215,10 +231,12 @@ public class CameraController : MonoBehaviour
     private void RefitIfScreenChanged()
     {
         if (lastFitDistance <= 0f) return;
-        if (Screen.width == fittedScreen.x && Screen.height == fittedScreen.y) return;
+        if (Screen.width == fittedScreen.x && Screen.height == fittedScreen.y) { screenChangedFrames = 0; return; }
+        if (++screenChangedFrames < 3) return; // let the camera and the window settle on the new size first
+        screenChangedFrames = 0;
         float before = distance;
         float fitBefore = lastFitDistance;
-        FitDistanceToBoard();
+        FitDistanceToBoard(true);
         distance = Mathf.Clamp(distance * before / fitBefore, minDistance, maxDistance);
     }
 
