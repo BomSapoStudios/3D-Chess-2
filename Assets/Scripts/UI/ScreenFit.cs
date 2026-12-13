@@ -18,13 +18,13 @@ using System.Runtime.InteropServices;
 public static class ScreenFit
 {
     /// <summary>How much bigger than iPhone (in points) controls are on iPad</summary>
-    public const float PadZoom = 1.15f;
+    public const float PadZoom = 1.3f;
 
     /// <summary>The menu's design size (the iPhone landscape screen in points)</summary>
     public const float MenuWidth = 844f, MenuHeight = 390f;
 
     /// <summary>Most room a menu screen gets on a big screen; the rest is background</summary>
-    public const float MaxMenuWidth = 1040f, MaxMenuHeight = 580f;
+    public const float MaxMenuWidth = 1100f, MaxMenuHeight = 640f;
 
     /// <summary>Smallest in-game (OnGUI) layout, in its units: about a landscape iPhone's safe area</summary>
     public const float MinGameWidth = 780f, MinGameHeight = 380f;

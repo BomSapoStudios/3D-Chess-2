@@ -116,7 +116,14 @@ public static class LayoutShots
             ("blitz-daily", () => Call(menu, "ShowBlitzDaily", 0)),
             ("zombies",     () => Call(menu, "ShowZombiePicker")),
         };
-        yield return new WaitForSecondsRealtime(4f);   // the studio splash fades out first
+        GameObject splash = GameObject.Find("Studio Splash");   // shot on its own, then out of the way
+        if (splash != null)
+        {
+            yield return new WaitForSecondsRealtime(1.5f);
+            yield return CaptureAllSizes("splash");
+            UnityEngine.Object.Destroy(splash);
+        }
+        yield return new WaitForSecondsRealtime(1f);
         foreach (var screen in screens)
         {
             try { Reset(menu); screen.show(); }
