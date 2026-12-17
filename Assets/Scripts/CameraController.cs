@@ -93,10 +93,18 @@ public class CameraController : MonoBehaviour
     /// Set the zoom so the board and the piece trays fill the screen for the current
     /// screen shape, instead of a fixed distance that leaves a phone screen mostly empty.
     /// </summary>
-    public void FitDistanceToBoard()
+    public void FitDistanceToBoard() => FitDistanceToBoard(false);
+
+    // What the first fit framed (board, trays, pieces), reused when only the window changes shape:
+    // the trays are hidden once the game starts, and framing the bare cube zooms right in
+    private System.Collections.Generic.List<Vector3> fittedCorners;
+    private System.Collections.Generic.List<string> fittedOwners;
+
+    private void FitDistanceToBoard(bool sameContent)
     {
         Camera cam = GetComponent<Camera>();
         if (cam == null) return;
+        cam.ResetAspect(); // the window may have just changed shape
 
         Vector3 center = target != null ? target.position : Vector3.zero;
 
@@ -150,7 +158,14 @@ public class CameraController : MonoBehaviour
                 cornerOwners.Add("Board cube");
             }
         }
+        if (sameContent && fittedCorners != null && fittedCorners.Count > 0)
+        {
+            corners = new System.Collections.Generic.List<Vector3>(fittedCorners);
+            cornerOwners = new System.Collections.Generic.List<string>(fittedOwners);
+        }
         if (corners.Count == 0) return;
+        fittedCorners = new System.Collections.Generic.List<Vector3>(corners);
+        fittedOwners = new System.Collections.Generic.List<string>(cornerOwners);
         // Measure around where the camera is heading, without nudging its smoothing along
         Vector3 savedTarget = targetPosition;
         if (target != null) targetPosition = target.position;
@@ -159,7 +174,9 @@ public class CameraController : MonoBehaviour
         // inside the margins below (binary search on distance)
         // Viewport half-size is 0.5. Leave more room top and bottom for the
         // on-screen buttons and status text.
-        const float targetExtentX = 0.46f;
+        // An upright window (iPad held upright, a narrow iPad window) has the board fill its width, so
+        // leave room beside it for the Floors column and the other side buttons
+        float targetExtentX = cam.aspect < 1f ? 0.37f : 0.46f;
         const float targetExtentY = 0.34f; // a clear border above and below the board
         // Bigger boards (6x6x6, 8x8x8) need to sit further back than the default zoom limit
         float near = minDistance, far = 150f;
@@ -181,6 +198,8 @@ public class CameraController : MonoBehaviour
         }
         distance = far;
         maxDistance = Mathf.Max(35f, distance * 1.6f); // let players zoom out past the fitted view
+        lastFitDistance = far;
+        fittedScreen = new Vector2Int(Screen.width, Screen.height);
         targetPosition = savedTarget;
         UpdateCameraPosition();
         string widest = ""; float widestExtent = 0f;
@@ -196,9 +215,31 @@ public class CameraController : MonoBehaviour
     
     private void Update()
     {
+        RefitIfScreenChanged();
         HandleInput();
         UpdateCameraPosition();
     }
+
+    private Vector2Int fittedScreen;   // window size of the last fit
+    private int screenChangedFrames;
+
+    /// <summary>
+    /// The window changed shape (an iPad window resized in Stage Manager or Split View, an iPad
+    /// turned upright, a phone rotated): fit the board to the new shape. Waits for the first fit
+    /// (FitToBoardAfterSetup).
+    /// </summary>
+    private void RefitIfScreenChanged()
+    {
+        if (lastFitDistance <= 0f) return;
+        if (Screen.width == fittedScreen.x && Screen.height == fittedScreen.y) { screenChangedFrames = 0; return; }
+        if (++screenChangedFrames < 3) return; // let the camera and the window settle on the new size first
+        screenChangedFrames = 0;
+        // A fresh fit for the new shape (the player's own zoom isn't kept: other code also moves the
+        // camera between fits, so scaling the old zoom could land right inside the board)
+        FitDistanceToBoard(true);
+    }
+
+    private float lastFitDistance;
     
     private void HandleInput()
     {

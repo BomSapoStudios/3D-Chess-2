@@ -19,7 +19,8 @@ public partial class NeonMenu : MonoBehaviour
     private GameObject setupScreen;
     private TextMeshProUGUI toastText;
     private Image toastPanel;
-    private Rect lastSafeArea;
+    private Vector4 lastScreen;   // window and safe-area size the layout was last fitted to
+    private CanvasScaler scaler;
 
     // Setup state
     private int playerCount = 2;
@@ -222,7 +223,7 @@ public partial class NeonMenu : MonoBehaviour
 
     private void Update()
     {
-        if (Screen.safeArea != lastSafeArea) ApplySafeArea();
+        if (ScreenFit.Signature != lastScreen) ApplySafeArea(); // rotation, or the window resized (iPad)
         PollFriendsIfNeeded();
         UpdateLobbyCountdown();
         OpenTappedNotification();
@@ -237,12 +238,11 @@ public partial class NeonMenu : MonoBehaviour
         Canvas canvas = gameObject.AddComponent<Canvas>();
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
         canvas.sortingOrder = 100;
-        CanvasScaler scaler = gameObject.AddComponent<CanvasScaler>();
-        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        scaler.referenceResolution = new Vector2(844, 390) / AccessibilityPrefs.TextScale; // Larger Text zooms the whole menu
-        // Expand keeps the whole 844x390 layout on screen: iPhones fill it, and squarer screens (iPad,
-        // a folding phone opened up) get the same layout with extra room above and below
-        scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
+        scaler = gameObject.AddComponent<CanvasScaler>();
+        // Sized by ScreenFit: phones fit the whole 844x390 layout (Larger Text zooms it); on iPad the
+        // controls are sized in points like a native app, and windows of any shape still fit it all
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize;
+        scaler.scaleFactor = ScreenFit.MenuScale(Screen.width, Screen.height, AccessibilityPrefs.TextScale);
         gameObject.AddComponent<GraphicRaycaster>();
         gameObject.AddComponent<ContrastPlates>(); // High Contrast: plates behind small text
 
@@ -257,12 +257,77 @@ public partial class NeonMenu : MonoBehaviour
 
     private void ApplySafeArea()
     {
-        lastSafeArea = Screen.safeArea;
+        lastScreen = ScreenFit.Signature;
         if (Screen.width <= 0 || Screen.height <= 0) return;
-        safeRoot.anchorMin = new Vector2(lastSafeArea.xMin / Screen.width, lastSafeArea.yMin / Screen.height);
-        safeRoot.anchorMax = new Vector2(lastSafeArea.xMax / Screen.width, lastSafeArea.yMax / Screen.height);
+        float scale = ScreenFit.MenuScale(Screen.width, Screen.height, AccessibilityPrefs.TextScale);
+        if (scaler != null) scaler.scaleFactor = scale;
+        // On a big screen the screens use a centred area, not the whole safe area, so their parts stay together
+        Rect area = ScreenFit.MenuArea(Screen.safeArea, scale, AccessibilityPrefs.TextScale);
+        safeRoot.anchorMin = new Vector2(area.xMin / Screen.width, area.yMin / Screen.height);
+        safeRoot.anchorMax = new Vector2(area.xMax / Screen.width, area.yMax / Screen.height);
         safeRoot.offsetMin = Vector2.zero;
         safeRoot.offsetMax = Vector2.zero;
+        // The home screen is one picture centred in the safe area; it may use more height than the other screens
+        FitHome(Screen.safeArea.width / scale, Screen.safeArea.height / scale);
+    }
+
+    /// <summary>
+    /// iPad: the home screen is a fixed 844x390 picture (the cube beside the title and buttons) scaled
+    /// up to fill the space, centred, instead of a phone-sized group in one corner of a big screen.
+    /// Phones keep it stretched across the safe area.
+    /// </summary>
+    private void FitHome(float width, float height)
+    {
+        if (menuScreen == null) return;
+        var rt = (RectTransform)menuScreen.transform;
+        bool upright = ScreenFit.IsPad && height > width;
+        ArrangeHome(upright);
+        if (!ScreenFit.IsPad)
+        {
+            Stretch(rt);
+            rt.localScale = Vector3.one;
+            return;
+        }
+        // Landscape: the cube beside the title and buttons. Upright: the cube above them.
+        Vector2 size = upright ? new Vector2(ScreenFit.HomeUprightWidth, ScreenFit.HomeUprightHeight)
+                               : new Vector2(ScreenFit.MenuWidth, ScreenFit.MenuHeight);
+        rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.sizeDelta = size;
+        rt.anchoredPosition = Vector2.zero;
+        float zoom = Mathf.Min(width / size.x, height / size.y, ScreenFit.MaxHomeZoom);
+        rt.localScale = new Vector3(zoom, zoom, 1f);
+    }
+
+    /// <summary>Puts the home screen's cube beside (landscape) or above (upright iPad) the title and buttons</summary>
+    private void ArrangeHome(bool upright)
+    {
+        var cube = menuScreen.transform.Find("Cube") as RectTransform;
+        var column = menuScreen.transform.Find("Column") as RectTransform;
+        if (cube == null || column == null) return;
+        var layout = column.GetComponent<VerticalLayoutGroup>();
+        if (upright)
+        {
+            cube.anchorMin = cube.anchorMax = new Vector2(0.5f, 1f);
+            cube.anchoredPosition = new Vector2(0, -175);
+            column.anchorMin = new Vector2(0.5f, 0f);
+            column.anchorMax = new Vector2(0.5f, 0f);
+            column.pivot = new Vector2(0.5f, 0f);
+            column.sizeDelta = new Vector2(440, 300);
+            column.anchoredPosition = new Vector2(0, 20);
+            if (layout != null) layout.childAlignment = TextAnchor.MiddleCenter;
+        }
+        else
+        {
+            // As built in BuildMenuScreen
+            cube.anchorMin = cube.anchorMax = new Vector2(0f, 0.5f);
+            cube.anchoredPosition = new Vector2(150, 0);
+            column.anchorMin = Vector2.zero;
+            column.anchorMax = Vector2.one;
+            column.pivot = new Vector2(0.5f, 0.5f);
+            column.offsetMin = new Vector2(300, 20);
+            column.offsetMax = new Vector2(-30, -20);
+            if (layout != null) layout.childAlignment = TextAnchor.MiddleLeft;
+        }
     }
 
     private void Decoration(Transform parent)
@@ -363,6 +428,8 @@ public partial class NeonMenu : MonoBehaviour
         lowerLayout.childForceExpandWidth = false;
         NeonButton(lower, "Customize", new Vector2(178, 44), NeonTheme.Cyan, NeonTheme.Pink, 0.5f, 16, ShowCustomize);
         NeonButton(lower, "Settings", new Vector2(178, 44), NeonTheme.Lavender, NeonTheme.Pink, -0.5f, 16, ShowSettings);
+
+        ApplySafeArea(); // sizes the home screen too (iPad: one centred picture, scaled to fit)
 
         // Every home screen button rocks gently, each on its own beat
         var swivels = new List<Button>(menuScreen.GetComponentsInChildren<Button>(true));

@@ -6,7 +6,8 @@ using UnityEditor.iOS.Xcode;
 
 /// <summary>
 /// Adds a UIScene manifest to the exported Xcode project's Info.plist so iOS 27 accepts
-/// the app. The scene delegate itself is Assets/Plugins/iOS/UnitySceneDelegate.mm.
+/// the app (the scene delegate itself is Assets/Plugins/iOS/UnitySceneDelegate.mm), and lets
+/// iPad use every orientation.
 /// </summary>
 public static class iOSScenePostProcess
 {
@@ -26,6 +27,15 @@ public static class iOSScenePostProcess
         PlistElementDict config = roles.AddDict();
         config.SetString("UISceneConfigurationName", "Default Configuration");
         config.SetString("UISceneDelegateClassName", "UnitySceneDelegate");
+
+        // iPad turns to any orientation (iPhone stays landscape): a landscape-only app is letterboxed
+        // with black bars when the iPad is held upright on iPadOS 26+. ScreenFit turns portrait on at
+        // run time for iPad only, and the layouts fit tall windows.
+        PlistElementArray padOrientations = plist.root.CreateArray("UISupportedInterfaceOrientations~ipad");
+        padOrientations.AddString("UIInterfaceOrientationLandscapeLeft");
+        padOrientations.AddString("UIInterfaceOrientationLandscapeRight");
+        padOrientations.AddString("UIInterfaceOrientationPortrait");
+        padOrientations.AddString("UIInterfaceOrientationPortraitUpsideDown");
 
         plist.WriteToFile(plistPath);
     }
