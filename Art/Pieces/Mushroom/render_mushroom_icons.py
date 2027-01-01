@@ -61,6 +61,7 @@ for team in TEAMS:
         for o in new:
             o.scale = [s / UNITY_SCALE for s in o.scale]
             o.location = spot
+            if piece not in ("Knight",): o.rotation_euler.z -= math.pi / 2  # the model faces +X (ahead on the board); icons show it face-on
             o.data.materials.clear(); o.data.materials.append(material(team, piece))
             o.hide_render = False
         target = spot + Vector((0, 0, 0.68))

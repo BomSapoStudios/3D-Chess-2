@@ -31,8 +31,8 @@ for name, file in FILES.items():
     ob.parent = None
     me = ob.data
     me.transform(ob.matrix_world); ob.matrix_world = Matrix.Identity(4)
-    if name == "Knight":
-        me.transform(Matrix.Rotation(math.pi / 2, 4, 'Z'))  # the frog looks along -Y; turn it to +X
+    # Tripo models look along -Y (the knight too); turn every piece to +X, the way knights face
+    me.transform(Matrix.Rotation(math.pi / 2, 4, 'Z'))
 
     co = np.array([v.co[:] for v in me.vertices])
     zmin, zmax = co[:, 2].min(), co[:, 2].max()

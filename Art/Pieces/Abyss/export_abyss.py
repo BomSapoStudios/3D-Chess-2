@@ -32,6 +32,8 @@ for name, file in FILES.items():
     me.transform(ob.matrix_world); ob.matrix_world = Matrix.Identity(4)
     if name == "Knight":
         me.transform(Matrix.Rotation(math.pi, 4, 'Z'))  # the seahorse looks along -X; turn it to +X
+    else:
+        me.transform(Matrix.Rotation(math.pi / 2, 4, 'Z'))  # Tripo models look along -Y; turn to +X
 
     co = np.array([v.co[:] for v in me.vertices])
     zmin, zmax = co[:, 2].min(), co[:, 2].max()

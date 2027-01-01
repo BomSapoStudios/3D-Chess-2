@@ -31,11 +31,10 @@ for name, file in FILES.items():
     ob.parent = None
     me = ob.data
     me.transform(ob.matrix_world); ob.matrix_world = Matrix.Identity(4)
-    if name == "Queen":
-        # The peacock looks along -Y; turn it to +X like the others, so its fan spreads across
-        # the board and faces the players (edge-on it reads as a flat sliver)
+    if name != "Knight":
+        # Tripo models look along -Y; turn them to +X, the way the zebra knight already looks.
+        # (The peacock's fan then spreads across the board instead of showing edge-on.)
         me.transform(Matrix.Rotation(math.pi / 2, 4, 'Z'))
-    # (the zebra knight already looks along +X)
 
     co = np.array([v.co[:] for v in me.vertices])
     zmin, zmax = co[:, 2].min(), co[:, 2].max()
