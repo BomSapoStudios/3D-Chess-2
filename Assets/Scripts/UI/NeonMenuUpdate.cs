@@ -11,7 +11,7 @@ public partial class NeonMenu
 {
     // The App Store's id for the app (App Store Connect › App Information › Apple ID). While it's
     // empty the app is only on TestFlight, so Update opens TestFlight.
-    private const string AppStoreId = "";
+    private const string AppStoreId = "6821786078";
 
     private GameObject updatePicker;
 
